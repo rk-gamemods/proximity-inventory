@@ -1,0 +1,4 @@
+name=Proximity Inventory Local
+id=ProximityInventoryLocal
+description=Locally maintained proximity inventory and crafting mod. Zero monkey-patches, budgeted scanning, cache-first design.
+modversion=0.1.0
