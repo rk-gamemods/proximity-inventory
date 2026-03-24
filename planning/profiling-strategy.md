@@ -74,13 +74,24 @@ Report sections:
 ## Timer strategy
 
 ### Off-game test environment
-- use the highest precision timer the chosen test harness runtime exposes
-- wrap each major operation with a profiler helper so reports are consistent across tests
+- Use `os.clock()` in standalone Lua — typically microsecond precision on modern systems.
+- This is the PRIMARY environment for per-operation profiling because it offers meaningful resolution.
+- Wrap each major operation with a profiler helper so reports are consistent.
 
-### Live runtime
-- use the highest precision timer safely available in the runtime
-- detailed profiling should be opt-in to avoid unnecessary overhead
-- low-cost counters should remain available even when detailed timing is off
+### Live runtime (PZ Lua)
+- Use `getTimestampMs()` — `System.currentTimeMillis()`, millisecond wall-clock only.
+- **Limitation:** Operations completing in <1ms will read as 0ms. This includes most cache lookups, single-container queries, and neighborhood rebuilds.
+- Detailed per-call timers are useful only for operations that take >1ms (aggregate builds over large sources, dense discovery scans).
+- For sub-ms operations, use **batch timing**: run the operation N times, measure total ms, divide. This gives meaningful averages.
+- **Submillisecond live profiling requires ZombieBuddy** (`System.nanoTime()` via Java). This is the strongest concrete argument for the ZombieBuddy escalation path.
+
+### Timer summary
+
+| Environment | Function | Resolution | Best for |
+|-------------|----------|-----------|----------|
+| Off-game Lua | `os.clock()` | ~microsecond | Per-operation profiling, algorithm tuning |
+| Live PZ Lua | `getTimestampMs()` | millisecond | Aggregate builds, dense scans, batch timing |
+| ZombieBuddy (future) | `System.nanoTime()` | nanosecond | Sub-ms live profiling, spike detection |
 
 ## Profiling report requirements
 
@@ -96,6 +107,8 @@ The report should answer these questions directly:
 - `MovementEpochTransition`
 - `NeighborhoodMembershipBuild`
 - `SquareDiscovery`
+- `ScanTickProcessing` (per-tick scanner work within budget)
+- `ScanTotalCompletion` (total ticks to complete a full scan)
 - `TargetedInvalidation`
 - `FallbackInvalidation`
 - `AggregateCountBuild`
@@ -103,6 +116,17 @@ The report should answer these questions directly:
 - `TransferResolution`
 - `ProxViewMaterialization`
 - `ProfilingReportBuild`
+
+## Key performance metric: scanner budget compliance
+
+The budgeted scanner (Phase 03) is the core smoothness guarantee. The profiler must specifically track:
+
+- **Per-tick wall-clock time** of the scanner's OnTick handler.
+- **Budget overrun count**: any tick where scanner time exceeded `ProxConfig.SCAN_BUDGET_MS`.
+- **Ticks to complete**: how many OnTick calls until a scan reaches "ready".
+- **Scan cancel count**: how often a new epoch cancels an in-progress scan.
+
+A non-zero budget overrun count is a bug. The profiler report should flag this prominently.
 
 ## Reporting posture
 

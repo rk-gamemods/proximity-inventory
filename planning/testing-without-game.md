@@ -37,8 +37,9 @@ These also do not require the game.
 
 ### How to do it
 - keep core logic in pure Lua modules that accept small adapter objects rather than raw game globals everywhere
-- build test doubles for player, square, source, and item objects with only the methods the algorithm actually needs
-- replay hostile local scenarios as fixtures
+- build test doubles for player, square, source, and item objects with only the methods the algorithm actually needs: `getX()`, `getY()`, `getZ()`, `getAdjacentSquare(dir)`, `canReachTo(other)`, `getObjects()`, `getWorldObjects()`, `getStaticMovingObjects()`, `getContainerCount()`, `getContainerByIndex(i)`, `getContainer()`, `getItem()`, `getItems()`, `getFullType()`
+- use `os.clock()` for microsecond-precision timing in the off-game harness (NOT `getTimestampMs()` which is PZ-runtime-only)
+- replay hostile local scenarios as fixtures (see phase-09 fixture catalog)
 
 ### What this proves
 - the data model and hot-path algorithms are correct and scale sensibly in isolation
@@ -92,13 +93,21 @@ Because v1 is Lua-first and no-ZombieBuddy:
 - deterministic counts across hostile local datasets
 - worst-case local density fixture timings
 
-### 4. Profiler suite
+### 4. Budgeted scanner suite
+- scan state machine transitions: idle → scanning → ready
+- per-tick budget compliance: scanner stops within budgetMs
+- multi-tick completion: dense square processed across N ticks
+- scan cancel on new epoch: partial data discarded, lastCompleteResults preserved
+- stale-while-building: queries during scan return previous data
+- rapid movement: multiple scan cancels do not corrupt state
+
+### 5. Profiler suite
 - high-resolution timers around each major operation
 - report sorted by total time, max time, and average time
 - optional percentile summaries for repeated fixture runs
 - compare profiling snapshots before and after an optimization
 
-### 5. Conflict-policy suite
+### 6. Conflict-policy suite
 - grep-based checks for forbidden broad hook surfaces unless explicitly allowed
 - packaging checks for unique internal id and deployment paths
 
