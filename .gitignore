@@ -1,0 +1,13 @@
+# Runtime diagnostics
+logs/
+tmp/
+artifacts/
+profiling/
+
+# Test outputs
+test-output/
+coverage/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
