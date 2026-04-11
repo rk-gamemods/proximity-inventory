@@ -95,3 +95,27 @@ Decisions made during autonomous implementation, grounded in goals-overview.
 **Decision:** Off-game tests run under Lua 5.4 (installed via winget) but code is written for Lua 5.1 compatibility (no goto, no bitwise operators, # for length, `pairs`/`ipairs`).
 
 **Justification:** PZ uses Kahlua which implements a Lua 5.1 subset. The test code uses only 5.1-compatible constructs. Lua 5.4 is backward-compatible with 5.1 for the features we use. Using `os.exit()` and `os.clock()` in tests is fine since those are standard library functions available in both.
+
+---
+
+## D13: IsoDirections enum — QA critical fix
+
+**Decision:** `ProxNeighborhood.DIRECTIONS` changed from integer array `{0,1,...,7}` to `IsoDirections` enum references (`IsoDirections.N`, `IsoDirections.NW`, etc.). Initialization deferred to `ProxNeighborhood.init()` called from `ProxInit.onGameStart`.
+
+**Justification:** QA audit revealed `IsoGridSquare.getAdjacentSquare()` takes `IsoDirections` Java enum objects, not raw integers. Every vanilla Lua callsite uses `IsoDirections.N/S/E/W` etc. Using ints would produce nil for all adjacent squares in-game, breaking the entire neighborhood system. Deferred init is needed because `IsoDirections` global doesn't exist until PZ's Java-Lua bridge is loaded.
+
+---
+
+## D14: Vanilla duplication — deduplicate, don't replace
+
+**Decision:** `ProxIntegration` now deduplicates against vanilla's already-added backpack buttons at `"buttonsAdded"` stage. We compare `ItemContainer` references: if a container is already in `inventoryPage.backpacks[n].inventory`, we skip it.
+
+**Justification:** QA audit revealed vanilla's `refreshBackpacks()` already discovers ALL containers on the same 3x3 grid we scan. Without dedup, our mod would create duplicate buttons for every container. The dedup approach preserves our ability to inject containers vanilla misses (e.g., due to vanilla's animal corpse `break` bug that prematurely exits the static moving objects loop). Core v1 value is the data/query/aggregation layer, not UI injection.
+
+---
+
+## D15: OnGameStart instead of OnGameBoot
+
+**Decision:** Mod initialization moved from `Events.OnGameBoot` to `Events.OnGameStart`.
+
+**Justification:** `OnGameBoot` fires before the main menu when no world or player exists. Registering `OnTick` there causes it to fire during menus where `getSpecificPlayer(0)` returns nil. While safe (handler checks nil), it's wasteful and non-standard. `OnGameStart` fires after world load when the player exists, matching vanilla mod patterns. Also required for `ProxNeighborhood.init()` since `IsoDirections` must be available.

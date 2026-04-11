@@ -15,6 +15,8 @@ function ProxState.new(budgetMs)
         activeSquares = {},
         dirty = false,
         lastRebuildMs = 0,
+        settleTicks = 0,
+        settled = false,
 
         -- Layer A2: Scan state machine
         scan = ProxState.newScanState(budgetMs or 3),
@@ -41,6 +43,9 @@ function ProxState.newScanState(budgetMs)
         pendingSquareStates = {},
         pendingSources = {},
         budgetMs = budgetMs or 3,
+        baseBudgetMs = budgetMs or 3,
+        effectiveBudgetMs = budgetMs or 3,
+        consecutiveCancels = 0,
         ticksElapsed = 0,
         tickStartMs = 0,
         lastCompleteSquareStates = nil,
@@ -76,6 +81,9 @@ function ProxState.newSourceState(sourceKey, sourceType, squareKey, ref, objRef)
         lastKnownItemCount = (sourceType == "worldItem") and 1 or 0,
         lastScannedEpoch = 0,
         dirty = false,
+        -- Profiling metadata (populated by ProxDiscovery)
+        category = nil,    -- "furniture", "corpse", "worldItem"
+        displayName = nil, -- human-readable label from PZ object
     }
 end
 

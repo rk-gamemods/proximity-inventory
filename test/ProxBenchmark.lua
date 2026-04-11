@@ -259,6 +259,154 @@ function ProxBenchmark.benchmark_aggregate_query()
 end
 
 ---------------------------------------------------------------------------
+-- Parametric sweep: vary container count at fixed items per container
+---------------------------------------------------------------------------
+function ProxBenchmark.sweep_container_count()
+    local itemsPerContainer = 50
+    local containerCounts = { 10, 50, 100, 200, 500 }
+
+    print("\n  --- Sweep: Container Count (fixed " .. itemsPerContainer .. " items/container) ---")
+    print(string.format("  %-12s %8s %8s %8s %s", "containers", "items", "ticks", "ms", "overruns"))
+
+    for _, n in ipairs(containerCounts) do
+        ProxBenchmark.run("Sweep containers=" .. n, function()
+            local squares, key = ProxMocks.createScene(3, 3, 0)
+            -- Distribute containers across 9 squares
+            local perSquare = math.ceil(n / 9)
+            for x = 0, 2 do
+                for y = 0, 2 do
+                    local sq = squares[key(x, y)]
+                    local count = math.min(perSquare, n - ((x * 3 + y) * perSquare))
+                    if count > 0 then
+                        ProxMocks.populateContainers(sq, count, itemsPerContainer, "Base.Sweep")
+                    end
+                end
+            end
+            local player = ProxMocks.createPlayer(squares[key(1, 1)])
+            local state = ProxState.new(3)
+            local counters = ProxCounters.new()
+            local function getTs() return os.clock() * 1000 end
+
+            local ticks = 0
+            for _ = 1, 10000 do
+                ProxScanner.onTick(state, ProxConfig, counters, function() return player end, getTs)
+                ticks = ticks + 1
+                if state.scan.status ~= "scanning" then break end
+            end
+            ProxAggregate.build(state, counters, getTs)
+
+            local totalItems = state.aggregate.totalItemCount
+            print(string.format("  %-12d %8d %8d %8.2f %d",
+                n, totalItems, ticks, 0, counters.scanBudgetOverruns))
+
+            return {
+                info = "containers=" .. n .. " items=" .. totalItems .. " ticks=" .. ticks,
+            }
+        end)
+    end
+end
+
+---------------------------------------------------------------------------
+-- Parametric sweep: vary items per container at fixed container count
+---------------------------------------------------------------------------
+function ProxBenchmark.sweep_item_count()
+    local containerCount = 20
+    local itemCounts = { 10, 50, 100, 500 }
+
+    print("\n  --- Sweep: Items/Container (fixed " .. containerCount .. " containers) ---")
+    print(string.format("  %-12s %8s %8s %8s %s", "items/cont", "total", "ticks", "ms", "overruns"))
+
+    for _, n in ipairs(itemCounts) do
+        ProxBenchmark.run("Sweep items/container=" .. n, function()
+            local squares, key = ProxMocks.createScene(3, 3, 0)
+            local perSquare = math.ceil(containerCount / 9)
+            for x = 0, 2 do
+                for y = 0, 2 do
+                    local sq = squares[key(x, y)]
+                    local count = math.min(perSquare, containerCount - ((x * 3 + y) * perSquare))
+                    if count > 0 then
+                        ProxMocks.populateContainers(sq, count, n, "Base.ItemSweep")
+                    end
+                end
+            end
+            local player = ProxMocks.createPlayer(squares[key(1, 1)])
+            local state = ProxState.new(3)
+            local counters = ProxCounters.new()
+            local function getTs() return os.clock() * 1000 end
+
+            local ticks = 0
+            for _ = 1, 10000 do
+                ProxScanner.onTick(state, ProxConfig, counters, function() return player end, getTs)
+                ticks = ticks + 1
+                if state.scan.status ~= "scanning" then break end
+            end
+            ProxAggregate.build(state, counters, getTs)
+
+            local totalItems = state.aggregate.totalItemCount
+            print(string.format("  %-12d %8d %8d %8.2f %d",
+                n, totalItems, ticks, 0, counters.scanBudgetOverruns))
+
+            return {
+                info = "items/cont=" .. n .. " total=" .. totalItems .. " ticks=" .. ticks,
+            }
+        end)
+    end
+end
+
+---------------------------------------------------------------------------
+-- ON/OFF delta measurement: compare scan cost with profiling on vs off
+---------------------------------------------------------------------------
+function ProxBenchmark.delta_profiling_overhead()
+    local ProxSettings = require("ProxInventory/ProxSettings")
+    local ProxProfiler = require("ProxInventory/ProxProfiler")
+
+    local function runScan(profilingTier)
+        local origTier = ProxConfig.PROFILING_TIER
+        ProxSettings.resetForTests()
+        ProxConfig.PROFILING_TIER = profilingTier
+        if profilingTier >= 1 then
+            ProxSettings.setProfilingEnabled(true)
+        end
+        ProxProfiler.resetTimers()
+
+        local squares, key = ProxMocks.createScene(3, 3, 0)
+        for x = 0, 2 do
+            for y = 0, 2 do
+                local sq = squares[key(x, y)]
+                ProxMocks.populateCorpses(sq, 20, 50, "Base.Delta")
+                ProxMocks.populateContainers(sq, 5, 100, "Base.Delta")
+            end
+        end
+        local player = ProxMocks.createPlayer(squares[key(1, 1)])
+        local state = ProxState.new(100) -- large budget for single-tick completion
+        local counters = ProxCounters.new()
+        local function getTs() return os.clock() * 1000 end
+
+        local startClock = os.clock()
+        for _ = 1, 100 do
+            ProxScanner.onTick(state, ProxConfig, counters, function() return player end, getTs)
+            if state.scan.status ~= "scanning" then break end
+        end
+        ProxAggregate.build(state, counters, getTs)
+        local elapsed = (os.clock() - startClock) * 1000
+
+        ProxConfig.PROFILING_TIER = origTier
+        ProxSettings.resetForTests()
+        return elapsed, state.aggregate.totalItemCount
+    end
+
+    ProxBenchmark.run("Delta: profiling OFF (tier 0)", function()
+        local ms, items = runScan(0)
+        return { info = string.format("items=%d elapsed=%.2fms", items, ms) }
+    end)
+
+    ProxBenchmark.run("Delta: profiling ON (tier 2)", function()
+        local ms, items = runScan(2)
+        return { info = string.format("items=%d elapsed=%.2fms", items, ms) }
+    end)
+end
+
+---------------------------------------------------------------------------
 -- Run all benchmarks
 ---------------------------------------------------------------------------
 function ProxBenchmark.runAll()
@@ -272,6 +420,9 @@ function ProxBenchmark.runAll()
     ProxBenchmark.fixture11_budget_compliance()
     ProxBenchmark.fixture12_rapid_movement()
     ProxBenchmark.benchmark_aggregate_query()
+    ProxBenchmark.sweep_container_count()
+    ProxBenchmark.sweep_item_count()
+    ProxBenchmark.delta_profiling_overhead()
 
     print("\n=== Benchmark Summary ===")
     for _, r in ipairs(ProxBenchmark.results) do

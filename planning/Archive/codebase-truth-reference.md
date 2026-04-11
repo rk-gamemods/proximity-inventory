@@ -127,6 +127,47 @@ This file exists to keep implementation planning grounded in verified Project Zo
   - `activeFileMap` override logic — duplicate files override earlier ones
   - `mod.info` and `poster.png` handled specially
 
+### Build 42 mod packaging and discovery (critical)
+- `PZCodebase/Java/source/zombie/gameStates/MainScreenState.java` line 679
+  - `MainScreenState.update()` calls `DebugFileWatcher.instance.update()` and then `ZomboidFileSystem.instance.update()` every front-end tick.
+  - This is how mod-folder changes are noticed after boot while the user is on the main menu.
+- `PZCodebase/Java/source/zombie/ZomboidFileSystem.java` line 718
+  - `readDefaultModsTxt()` reads active mod ids from `Core.getMyDocumentFolder() + /mods/default.txt`.
+- `PZCodebase/Java/source/zombie/ZomboidFileSystem.java` line 740
+  - `loadMods(String activeMods)` is the startup load path for active ids. In singleplayer it loads the `default` mod set from `default.txt` and resolves those ids through the mod-info system.
+- `PZCodebase/Java/source/zombie/ZomboidFileSystem.java` line 518
+  - `getAllModFolders(List<String> out)` builds the mod search roots in order `workshop,steam,mods` and adds the local mods folder as `Core.getMyDocumentFolder() + /mods`.
+- `PZCodebase/Java/source/zombie/ZomboidFileSystem.java` line 478
+  - `getAllModFoldersAux(String folder, List<String> out)` scans the immediate child folders under each mod root.
+  - **Authoritative discovery rule:** a candidate mod folder is only accepted if it contains either `common/mod.info` or `versionDir/mod.info`.
+  - The code does **not** check `root/mod.info` here.
+  - This method also explicitly hard-refuses the shipped sample folder name `examplemod`.
+- `PZCodebase/Java/source/zombie/ZomboidFileSystem.java` line 460
+  - `getModVersionDirName(Path modDir)` chooses the best matching version subfolder by parsing child directory names and selecting the highest version `>= ChooseGameInfo.getMinRequiredVersion()` and `<= current game version`.
+- `PZCodebase/Java/source/zombie/ZomboidFileSystem.java` line 559
+  - `getGameVersionIntFromName(String name)` parses folder names like `42` and `42.0` into comparable integers, so both naming styles are valid version folders.
+- `PZCodebase/Java/source/zombie/gameStates/ChooseGameInfo.java` line 486
+  - `new ChooseGameInfo.Mod(String dir)` resolves a mod root into:
+    - `commonDir = <root>/common`
+    - `versionDir = <root>/<best version folder>`
+    - `media = <common or version>/media`
+  - This is the real file layout model used by the engine.
+- `PZCodebase/Java/source/zombie/gameStates/ChooseGameInfo.java` line 174
+  - `readModInfoAux(String modDir)` reads `versionDir/mod.info` first, then falls back to `common/mod.info`.
+  - If neither exists, it logs `can't find mod.info in mod dir` and the mod is rejected.
+  - `poster=` and `icon=` are also resolved from the version/common subdirs, not from the mod root.
+- `PZCodebase/Java/source/zombie/gameStates/ChooseGameInfo.java` line 119
+  - `getModDetails(String modId)` calls `ZomboidFileSystem.instance.getAllModFolders(...)` and then `readModInfo(...)` over those discovered roots to resolve a mod id.
+
+### Build 42 packaging rule derived from code
+- **Do not treat `root/mod.info` as authoritative for Build 42 local mods.** The discovery code ignores it.
+- A local mod under `C:\Users\Admin\Zomboid\mods\MyMod\` must expose one of these structures for discovery:
+  - `MyMod/common/mod.info` with `MyMod/common/media/...`
+  - `MyMod/42/mod.info` with `MyMod/42/media/...`
+  - `MyMod/42.0/mod.info` with `MyMod/42.0/media/...`
+- `poster.png` referenced by `poster=poster.png` must live beside that `mod.info` in the selected `common` or versioned subfolder.
+- Root-level `media/`, `poster.png`, and `mod.info` may exist for human convenience, but they are not what the Build 42 loader uses to discover or parse the mod.
+
 ### Workshop fork analysis (known monkey-patches)
 - `ArchivedMods/3669550831_ProximityInventory_B42_15_Fixed/`
   - `ProximityInventory.lua` — uses `OnRefreshInventoryWindowContainers` at `"begin"` and `"buttonsAdded"`. Creates synthetic `ItemContainer("proxInv")` and copies all items via `getItems():addAll()`.

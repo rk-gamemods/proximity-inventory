@@ -6,10 +6,18 @@ local ProxConfig = require("ProxInventory/ProxConfig")
 
 local ProxNeighborhood = {}
 
--- Direction indices 0-7 map to PZ's getAdjacentSquare(dir)
--- 0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW
-ProxNeighborhood.DIRECTIONS = { 0, 1, 2, 3, 4, 5, 6, 7 }
-ProxNeighborhood.DIR_NAMES = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+-- PZ IsoDirections enum values. getAdjacentSquare() takes IsoDirections, NOT ints.
+-- Actual PZ ordinals: N=0, NW=1, W=2, SW=3, S=4, SE=5, E=6, NE=7
+-- We iterate all 8 so order doesn't matter functionally.
+ProxNeighborhood.DIRECTIONS = nil -- populated in init() after IsoDirections global exists
+
+-- Initialize directions from PZ IsoDirections enum. Called during mod init.
+function ProxNeighborhood.init()
+    ProxNeighborhood.DIRECTIONS = {
+        IsoDirections.N,  IsoDirections.NW, IsoDirections.W,  IsoDirections.SW,
+        IsoDirections.S,  IsoDirections.SE, IsoDirections.E,  IsoDirections.NE,
+    }
+end
 
 -- Build the active neighborhood from the player's current square.
 -- Populates state.activeSquares = { squareKey -> { sq=IsoGridSquare, reachable=bool } }
@@ -27,8 +35,10 @@ function ProxNeighborhood.buildNeighborhood(playerObj, state, config)
     -- Player square is always included, always reachable
     newSquares[playerKey] = { sq = playerSquare, reachable = true }
 
-    -- Check 8 adjacent squares
-    for _, dir in ipairs(ProxNeighborhood.DIRECTIONS) do
+    -- Check 8 adjacent squares (requires init() to have been called)
+    local dirs = ProxNeighborhood.DIRECTIONS
+    if not dirs then return true end -- graceful fallback if init not called yet
+    for _, dir in ipairs(dirs) do
         local adj = playerSquare:getAdjacentSquare(dir)
         if adj ~= nil then
             -- Same-Z guard (redundant with canReachTo but explicit)

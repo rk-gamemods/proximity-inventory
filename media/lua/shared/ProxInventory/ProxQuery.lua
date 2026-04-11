@@ -1,32 +1,10 @@
 -- ProxQuery: Read-path for inventory, crafting, and transfer questions.
--- Consumes Phase 01 data populated by Phase 03 scanner and Phase 05 aggregation.
+-- Consumes data populated by ProxScanner and ProxAggregate.
 
 local ProxState = require("ProxInventory/ProxState")
 local ProxAggregate = require("ProxInventory/ProxAggregate")
 
 local ProxQuery = {}
-
--- Get all discovered source containers (for UI injection).
--- Returns list of { sourceKey, sourceType, container, objRef, squareKey }
--- Skips worldItems (not containers). Stale-while-building safe.
-function ProxQuery.getSourceContainers(state)
-    local sources = ProxState.getLiveSources(state)
-    local result = {}
-    for sourceKey, source in pairs(sources) do
-        if source.sourceType == "container" or source.sourceType == "corpse" then
-            result[#result + 1] = {
-                sourceKey = sourceKey,
-                sourceType = source.sourceType,
-                container = source.ref,
-                objRef = source.objRef,
-                squareKey = source.squareKey,
-            }
-        end
-    end
-    -- Deterministic order: sort by sourceKey for stable UI
-    table.sort(result, function(a, b) return a.sourceKey < b.sourceKey end)
-    return result
-end
 
 -- Check if any nearby source has at least one of this item type.
 -- Ensures aggregate is built if needed. Returns: hasItem (bool), count (int)
@@ -51,10 +29,14 @@ end
 function ProxQuery.getAggregateSummary(state, counters, getTimestamp)
     ProxAggregate.ensure(state, counters, getTimestamp)
     local agg = state.aggregate
+    local uniqueCount = 0
+    for _ in pairs(agg.countsByType) do
+        uniqueCount = uniqueCount + 1
+    end
     return {
         totalItems = agg.totalItemCount,
         totalSources = agg.totalSourceCount,
-        uniqueTypes = 0, -- computed below
+        uniqueTypes = uniqueCount,
         epoch = agg.aggregateEpoch,
         valid = agg.valid,
     }
@@ -94,6 +76,60 @@ function ProxQuery.resolveTransferSource(state, fullType, counters, getTimestamp
         end
     end
     return nil
+end
+
+-- Resolve ALL sources that contain a specific item type (for multi-source stacks).
+-- Returns ordered list of { source, count } sorted by count descending.
+function ProxQuery.resolveAllTransferSources(state, fullType, counters, getTimestamp)
+    ProxAggregate.ensure(state, counters, getTimestamp)
+    local sources = ProxState.getLiveSources(state)
+    local results = {}
+    for _, source in pairs(sources) do
+        if source.sourceType == "worldItem" then
+            if source.ref:getFullType() == fullType then
+                results[#results + 1] = { source = source, count = 1 }
+            end
+        elseif source.ref then
+            local items = source.ref:getItems()
+            if items then
+                local typeCount = 0
+                for i = 0, items:size() - 1 do
+                    local item = items:get(i)
+                    if item and item:getFullType() == fullType then
+                        typeCount = typeCount + 1
+                    end
+                end
+                if typeCount > 0 then
+                    results[#results + 1] = { source = source, count = typeCount }
+                end
+            end
+        end
+    end
+    -- Sort by count descending (drain largest stacks first)
+    table.sort(results, function(a, b) return a.count > b.count end)
+    return results
+end
+
+-- Get flat list of all InventoryItem refs from container/corpse sources.
+-- Useful for diagnostics and direct iteration. Skips world items.
+function ProxQuery.getAllNearbyItems(state, counters, getTimestamp)
+    ProxAggregate.ensure(state, counters, getTimestamp)
+    local sources = ProxState.getLiveSources(state)
+    local items = {}
+    for _, source in pairs(sources) do
+        if source.sourceType == "container" or source.sourceType == "corpse" then
+            local srcItems = source.ref:getItems()
+            if srcItems then
+                for i = 0, srcItems:size() - 1 do
+                    local item = srcItems:get(i)
+                    if item then
+                        items[#items + 1] = item
+                    end
+                end
+            end
+        end
+    end
+    return items
 end
 
 return ProxQuery

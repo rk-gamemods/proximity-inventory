@@ -4,6 +4,9 @@ tmp/
 artifacts/
 profiling/
 
+# Release builds
+release/
+
 # Test outputs
 test-output/
 coverage/

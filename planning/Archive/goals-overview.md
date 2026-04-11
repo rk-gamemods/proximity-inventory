@@ -64,6 +64,7 @@ Build a first-party maintained proximity inventory and proximity crafting mod fo
 - `Events.OnTick` fires once per rendered frame (unpaused). This is the correct hook for spreading work across frames (budgeted scanning). Proven by vanilla `ISSearchManager` (foraging system).
 - Lua coroutines (`coroutine.create/resume/yield`) are **not available** in PZ's Kahlua VM. Chunked work must use manual state tracking across ticks.
 - Fine-grained container-content-change events do not exist — `OnObjectAdded`/`OnObjectAboutToBeRemoved` fire for objects on squares, not for items moving between existing containers.
+- Build 42 mod discovery is driven by Java loader code, not root-folder convention: the engine enumerates local mods only when the mod root contains `common/mod.info` or a compatible versioned subfolder such as `42/mod.info` or `42.0/mod.info`. A bare root `mod.info` is not sufficient for discovery.
 - Mod load order and file override behavior (`ZomboidFileSystem.activeFileMap`) are real engine concerns, not just Workshop etiquette.
 - The best timer available in Lua is `getTimestampMs()` (millisecond resolution). Submillisecond profiling requires Java access via ZombieBuddy.
 
@@ -86,6 +87,7 @@ Primary reference set:
 - `PZCodebase/Lua/client/ISUI/ISInventoryPage.lua`
 - `PZCodebase/Java/source/zombie/Lua/LuaEventManager.java`
 - `PZCodebase/Java/source/zombie/characters/IsoPlayer.java`
+- `PZCodebase/Java/source/zombie/gameStates/ChooseGameInfo.java`
 - `PZCodebase/Java/source/zombie/ZomboidFileSystem.java`
 
 ## Success criteria

@@ -3,6 +3,7 @@
 
 local ProxState = require("ProxInventory/ProxState")
 local ProxCounters = require("ProxInventory/ProxCounters")
+local ProxProfiler = require("ProxInventory/ProxProfiler")
 
 local ProxAggregate = {}
 
@@ -11,6 +12,7 @@ local ProxAggregate = {}
 -- For extreme density, caller should wrap in budget check.
 -- Returns: built (bool)
 function ProxAggregate.build(state, counters, getTimestamp)
+    ProxProfiler.startTimer("AggregateBuild", getTimestamp)
     local sources = ProxState.getLiveSources(state)
     local aggregate = state.aggregate
 
@@ -58,6 +60,7 @@ function ProxAggregate.build(state, counters, getTimestamp)
 
     ProxCounters.increment(counters, "aggregateBuilds")
     ProxCounters.updateWorst(counters, "worstItemCountObserved", totalItems)
+    ProxProfiler.stopTimer("AggregateBuild", getTimestamp)
 
     return true
 end

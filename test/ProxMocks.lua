@@ -4,6 +4,36 @@
 local ProxMocks = {}
 
 ---------------------------------------------------------------------------
+-- Mock IsoDirections (Java enum exposed globally in PZ)
+-- Actual ordinals: N=0, NW=1, W=2, SW=3, S=4, SE=5, E=6, NE=7
+---------------------------------------------------------------------------
+IsoDirections = {}
+IsoDirections.N  = { name = "N",  index = 0 }
+IsoDirections.NW = { name = "NW", index = 1 }
+IsoDirections.W  = { name = "W",  index = 2 }
+IsoDirections.SW = { name = "SW", index = 3 }
+IsoDirections.S  = { name = "S",  index = 4 }
+IsoDirections.SE = { name = "SE", index = 5 }
+IsoDirections.E  = { name = "E",  index = 6 }
+IsoDirections.NE = { name = "NE", index = 7 }
+
+-- Convert integer ordinal to IsoDirections value
+function IsoDirections.fromIndex(idx)
+    local byIndex = {
+        [0] = IsoDirections.N,  [1] = IsoDirections.NW, [2] = IsoDirections.W,
+        [3] = IsoDirections.SW, [4] = IsoDirections.S,  [5] = IsoDirections.SE,
+        [6] = IsoDirections.E,  [7] = IsoDirections.NE,
+    }
+    return byIndex[idx]
+end
+
+-- All 8 directions in ordinal order (for iteration)
+IsoDirections._all = {
+    IsoDirections.N, IsoDirections.NW, IsoDirections.W, IsoDirections.SW,
+    IsoDirections.S, IsoDirections.SE, IsoDirections.E, IsoDirections.NE,
+}
+
+---------------------------------------------------------------------------
 -- Mock clock (controllable time source)
 ---------------------------------------------------------------------------
 ProxMocks.clock = { time = 0 }
@@ -30,6 +60,16 @@ function ProxMocks.createArrayList(items)
     function list:size() return #self._items end
     function list:get(idx) return self._items[idx + 1] end -- 0-based
     function list:add(item) self._items[#self._items + 1] = item end
+    function list:remove(idx) table.remove(self._items, idx + 1) end -- 0-based
+    function list:clear()
+        for i = #self._items, 1, -1 do self._items[i] = nil end
+    end
+    function list:contains(item)
+        for _, v in ipairs(self._items) do
+            if v == item then return true end
+        end
+        return false
+    end
     return list
 end
 
@@ -40,8 +80,10 @@ function ProxMocks.createItem(fullType, name)
     local item = {}
     item._fullType = fullType or "Base.Hammer"
     item._name = name or fullType
+    item._container = nil  -- set by createContainer
     function item:getFullType() return self._fullType end
     function item:getName() return self._name end
+    function item:getContainer() return self._container end
     return item
 end
 
@@ -52,6 +94,12 @@ function ProxMocks.createContainer(items, containerType)
     local container = {}
     container._items = ProxMocks.createArrayList(items or {})
     container._type = containerType or "crate"
+    -- Set container ref on each item (like PZ does)
+    for _, item in ipairs(items or {}) do
+        if item._container == nil then
+            item._container = container
+        end
+    end
     function container:getItems() return self._items end
     function container:getType() return self._type end
     return container
@@ -75,15 +123,19 @@ end
 
 ---------------------------------------------------------------------------
 -- Mock IsoDeadBody (corpse with inventory)
+-- isAnimal() reflects PZ Build 42 IsoDeadBody.isAnimal() API (svn-964).
+-- Default: false (human/zombie corpse). Set body._isAnimal = true for animal.
 ---------------------------------------------------------------------------
 function ProxMocks.createCorpse(items, square)
     local body = {}
     body._container = ProxMocks.createContainer(items or {}, "corpse_inventory")
     body._square = square
+    body._isAnimal = false
     function body:getContainer() return self._container end
     function body:getSquare() return self._square end
     function body:getName() return "Corpse" end
     function body:getContainerCount() return 0 end
+    function body:isAnimal() return self._isAnimal end
     return body
 end
 
@@ -160,10 +212,12 @@ end
 function ProxMocks.createPlayer(square)
     local player = {}
     player._square = square
+    player._moving = false
     function player:getCurrentSquare() return self._square end
     function player:getX() return self._square and self._square:getX() or 0 end
     function player:getY() return self._square and self._square:getY() or 0 end
     function player:getZ() return self._square and self._square:getZ() or 0 end
+    function player:isPlayerMoving() return self._moving end
     return player
 end
 
@@ -182,18 +236,27 @@ function ProxMocks.createScene(width, height, z)
         end
     end
 
-    -- Wire adjacency (PZ directions: 0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW)
-    local dx = { [0] = 0, [1] = 1, [2] = 1, [3] = 1, [4] = 0, [5] = -1, [6] = -1, [7] = -1 }
-    local dy = { [0] = -1, [1] = -1, [2] = 0, [3] = 1, [4] = 1, [5] = 1, [6] = 0, [7] = -1 }
+    -- Wire adjacency using IsoDirections enum keys (matching PZ's actual API)
+    -- Direction -> (dx, dy) offsets: N=0,-1  NW=-1,-1  W=-1,0  SW=-1,1  S=0,1  SE=1,1  E=1,0  NE=1,-1
+    local dirOffsets = {
+        { dir = IsoDirections.N,  dx =  0, dy = -1 },
+        { dir = IsoDirections.NW, dx = -1, dy = -1 },
+        { dir = IsoDirections.W,  dx = -1, dy =  0 },
+        { dir = IsoDirections.SW, dx = -1, dy =  1 },
+        { dir = IsoDirections.S,  dx =  0, dy =  1 },
+        { dir = IsoDirections.SE, dx =  1, dy =  1 },
+        { dir = IsoDirections.E,  dx =  1, dy =  0 },
+        { dir = IsoDirections.NE, dx =  1, dy = -1 },
+    }
 
     for x = 0, width - 1 do
         for y = 0, height - 1 do
             local sq = squares[key(x, y)]
-            for dir = 0, 7 do
-                local nx = x + dx[dir]
-                local ny = y + dy[dir]
+            for _, d in ipairs(dirOffsets) do
+                local nx = x + d.dx
+                local ny = y + d.dy
                 local neighbor = squares[key(nx, ny)]
-                sq._adjacent[dir] = neighbor
+                sq._adjacent[d.dir] = neighbor
             end
         end
     end

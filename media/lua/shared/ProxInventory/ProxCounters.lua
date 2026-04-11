@@ -22,12 +22,30 @@ function ProxCounters.new()
         aggregateCacheHits = 0,
         aggregateCacheMisses = 0,
         -- Integration (Phase 06)
-        buttonInjections = 0,
         refreshListenerCalls = 0,
+        virtualTabInjections = 0,
+        materializeCount = 0,
+        worstMaterializedItems = 0,
+        -- Materializer delta engine
+        matEpochSkips = 0,
+        matMovementSkips = 0,
+        matFullRebuilds = 0,
+        matCountDriftRebuilds = 0,
+        matContentDrifts = 0,
+        matIncrementalBuilds = 0,
+        matNoOpDiffs = 0,
+        matBudgetPauses = 0,
+        -- Settle timer
+        settleResets = 0,
+        settleCompletions = 0,
         -- Density tracking
         worstItemCountObserved = 0,
         worstSourceCountObserved = 0,
         worstScanTicksObserved = 0,
+        -- Adaptive budget
+        adaptiveBudgetBumps = 0,
+        adaptiveBudgetDecays = 0,
+        worstEffectiveBudgetMs = 0,
     }
 end
 
