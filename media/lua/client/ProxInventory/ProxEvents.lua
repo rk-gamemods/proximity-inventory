@@ -81,10 +81,25 @@ function ProxEvents.createHandlers(stateRef, configRef, countersRef, scannerRef,
     -- container, but we don't need to — just set a dirty flag so the
     -- materializer runs an O(sources) count check on its next tick instead
     -- of skipping via the epoch shortcut. Cost: one field write.
+    --
+    -- CRITICAL: also trigger ISInventoryPage.dirtyUI() when the materializer
+    -- has a completed build ("ready" phase). Without this, the UI refresh
+    -- that actually ticks the materializer won't happen until some unrelated
+    -- event fires refreshBackpacks(). Result: ghost items linger in the
+    -- virtual tab until the player walks away and back. dirtyUI() is cheap
+    -- (sets a boolean; PZ processes at most one refresh per frame).
     function handlers.onContainerUpdate()
         local ms = matStateRef and matStateRef()
         if ms then
             ms.contentDirty = true
+            -- Only schedule UI refresh when materializer has a completed build
+            -- that might now show stale/ghost items. During active builds
+            -- (appending/diffing/clearing) or idle, drift is caught naturally.
+            if ms.phase == "ready" then
+                if ISInventoryPage and ISInventoryPage.dirtyUI then
+                    ISInventoryPage.dirtyUI()
+                end
+            end
         end
     end
 

@@ -3321,6 +3321,90 @@ T.test("onContainerUpdate safe when matStateRef returns nil", function()
     ok(okCall, "onContainerUpdate with matStateRef returning nil should not crash: " .. tostring(err))
 end)
 
+T.test("onContainerUpdate calls dirtyUI when phase is ready", function()
+    local state = ProxState.new()
+    local counters = ProxCounters.new()
+    local mState = { contentDirty = false, phase = "ready" }
+    local dirtyUICalled = false
+    -- Mock ISInventoryPage.dirtyUI globally for this test
+    local oldISIP = _G.ISInventoryPage
+    _G.ISInventoryPage = { dirtyUI = function() dirtyUICalled = true end }
+    local handlers = ProxEventsExt.createHandlers(
+        function() return state end,
+        function() return ProxConfig end,
+        function() return counters end,
+        function() return { forceRescan = function() end } end,
+        clock.getTimestampMs,
+        function() return mState end
+    )
+    handlers.onContainerUpdate()
+    ok(mState.contentDirty, "contentDirty should be set")
+    ok(dirtyUICalled, "dirtyUI should be called when phase is ready")
+    _G.ISInventoryPage = oldISIP  -- restore
+end)
+
+T.test("onContainerUpdate does NOT call dirtyUI when phase is idle", function()
+    local state = ProxState.new()
+    local counters = ProxCounters.new()
+    local mState = { contentDirty = false, phase = "idle" }
+    local dirtyUICalled = false
+    local oldISIP = _G.ISInventoryPage
+    _G.ISInventoryPage = { dirtyUI = function() dirtyUICalled = true end }
+    local handlers = ProxEventsExt.createHandlers(
+        function() return state end,
+        function() return ProxConfig end,
+        function() return counters end,
+        function() return { forceRescan = function() end } end,
+        clock.getTimestampMs,
+        function() return mState end
+    )
+    handlers.onContainerUpdate()
+    ok(mState.contentDirty, "contentDirty should still be set")
+    no(dirtyUICalled, "dirtyUI should NOT be called when phase is idle")
+    _G.ISInventoryPage = oldISIP
+end)
+
+T.test("onContainerUpdate does NOT call dirtyUI when phase is appending", function()
+    local state = ProxState.new()
+    local counters = ProxCounters.new()
+    local mState = { contentDirty = false, phase = "appending" }
+    local dirtyUICalled = false
+    local oldISIP = _G.ISInventoryPage
+    _G.ISInventoryPage = { dirtyUI = function() dirtyUICalled = true end }
+    local handlers = ProxEventsExt.createHandlers(
+        function() return state end,
+        function() return ProxConfig end,
+        function() return counters end,
+        function() return { forceRescan = function() end } end,
+        clock.getTimestampMs,
+        function() return mState end
+    )
+    handlers.onContainerUpdate()
+    ok(mState.contentDirty, "contentDirty should still be set")
+    no(dirtyUICalled, "dirtyUI should NOT be called when phase is appending")
+    _G.ISInventoryPage = oldISIP
+end)
+
+T.test("onContainerUpdate safe when ISInventoryPage is nil", function()
+    local state = ProxState.new()
+    local counters = ProxCounters.new()
+    local mState = { contentDirty = false, phase = "ready" }
+    local oldISIP = _G.ISInventoryPage
+    _G.ISInventoryPage = nil
+    local handlers = ProxEventsExt.createHandlers(
+        function() return state end,
+        function() return ProxConfig end,
+        function() return counters end,
+        function() return { forceRescan = function() end } end,
+        clock.getTimestampMs,
+        function() return mState end
+    )
+    local okCall, err = pcall(function() handlers.onContainerUpdate() end)
+    ok(okCall, "should not crash when ISInventoryPage is nil: " .. tostring(err))
+    ok(mState.contentDirty, "contentDirty should still be set")
+    _G.ISInventoryPage = oldISIP
+end)
+
 T.test("onObjectAdded on active square calls forceRescan", function()
     local state = ProxState.new()
     local sq = M.createSquare(5, 5, 0)
