@@ -91,6 +91,18 @@ function ProxIntegration.createHandler(stateRef, configRef, countersRef, contain
         -- Check player movement
         local moving = isMovingFn and isMovingFn() or false
 
+        -- Vanilla transfer paths reliably dirty the inventory UI, but they do
+        -- not reliably fire OnContainerUpdate for the source container we
+        -- proxy. When the loot window refreshes on the same completed epoch,
+        -- treat it as a possible content change and let the materializer do
+        -- its cheap O(sources) count-drift check instead of taking the same-
+        -- epoch O(1) fast path and leaving ghost items behind.
+        if materializerState.phase == "ready"
+            and state.scan.lastCompleteEpoch >= 0
+            and state.scan.lastCompleteEpoch == materializerState.lastBuiltEpoch then
+            materializerState.contentDirty = true
+        end
+
         -- Create synthetic container lazily
         if not syntheticContainer then
             if containerFactory then

@@ -3657,6 +3657,40 @@ T.test("GREEN border applied on fully loaded tab (count > 0, not moving, ready)"
     ok(border.g > border.b, "GREEN border: g should dominate b")
 end)
 
+T.test("same-epoch refresh rebuilds virtual container after transfer drift without OnContainerUpdate", function()
+    local state = ProxState.new()
+    local item1 = M.createItem("Base.Hammer")
+    local item2 = M.createItem("Base.Nail")
+    local c = M.createContainer({ item1, item2 }, "crate")
+    state.sources["s1"] = ProxState.newSourceState("s1", "container", "5_5_0", c, M.createIsoObject({ c }))
+    readyState(state)
+    local counters = ProxCounters.new()
+    local vc = M.createContainer({})
+    clock.reset()
+
+    local handler = ProxIntegrationPhase.createHandler(
+        function() return state end,
+        function() return ProxConfig end,
+        function() return counters end,
+        function() return vc end,
+        clock.getTimestampMs
+    )
+
+    local page1, _ = makeBorderCapturePage()
+    handler(page1, "begin")
+    eq(vc:getItems():size(), 2, "initial build should materialize both items")
+
+    -- Simulate looting from the proxy tab: vanilla dirties the loot UI and
+    -- refreshes backpacks, but the source count change may arrive without an
+    -- OnContainerUpdate signal for our proxied source.
+    c:getItems():remove(0)
+
+    local page2, _ = makeBorderCapturePage()
+    handler(page2, "begin")
+    eq(vc:getItems():size(), 1, "same-epoch refresh should drop the moved item from the virtual container")
+    eq(counters.matContentDrifts, 1, "refresh-driven drift check should detect the changed source")
+end)
+
 ---------------------------------------------------------------------------
 -- Suite 23: ProxMaterializer Multi-tick Resume
 ---------------------------------------------------------------------------

@@ -8,9 +8,8 @@ local MOD_OPTIONS_ID = "ProximityInventoryLocal"
 local options = nil
 
 local function getDefaultProfilerHotkey()
-    if Keyboard and Keyboard.KEY_F9 then
-        return Keyboard.KEY_F9
-    end
+    -- No default hotkey — profiler is a debug tool, not a standard feature.
+    -- Users can bind a key manually via Mod Options if they want it.
     return 0
 end
 
