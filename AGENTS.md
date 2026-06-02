@@ -130,3 +130,7 @@ Then in PZ: **Exit to Desktop** (NOT main menu) → relaunch.
 - **Materializer epoch skip**: Second tick with same epoch is O(1) — no redundant work.
 - **Movement gate**: All materializer work skipped while player is moving.
 - **FPS-adaptive budget**: Materializer adjusts chunk size based on `getAverageFPS()`.
+
+## Normal-operation blockers
+
+When a tool, MCP server, index, automation, config surface, or other setup piece is required for normal operation, a failure in that surface is repair work, not a note to leave behind. Diagnose and fix the blocker when it is within local control. Use a temporary fallback only to keep work moving while the repair is underway, and record any remaining remount, restart, approval, or external-state requirement explicitly.
