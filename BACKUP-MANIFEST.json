@@ -1,0 +1,33 @@
+{
+  "format": "project-recovery-parts-v1",
+  "sourcePlan": {
+    "slug": "pz-proximityinventorylocal",
+    "repo": "rk-gamemods/proximity-inventory",
+    "allowCreate": false,
+    "sources": [
+      {
+        "root": "C:\\Users\\Admin\\Documents\\GIT\\GameMods\\PZMods\\ProximityInventoryLocal"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "name": "recovery.tar.gz.part0001",
+      "bytes": 206951,
+      "sha256": "03c807e424770115f47a87242cd8d755241855afbf9303105c110658064d2d2b"
+    }
+  ],
+  "archiveSha256": "03c807e424770115f47a87242cd8d755241855afbf9303105c110658064d2d2b",
+  "archiveBytes": 206951,
+  "selectedFiles": 76,
+  "selectedLogicalBytes": 619717,
+  "gitRepositories": 1,
+  "excluded": [
+    {
+      "source": 0,
+      "path": ".git",
+      "reason": "rebuildable/test-generated"
+    }
+  ],
+  "retained": []
+}
